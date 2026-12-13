@@ -12,6 +12,7 @@ import { initUpdates, onUpdate, checkNow, installNow, setAuto, APP_VERSION, upda
 import { nativeBridge, isApk, onNative } from './native.js';
 import { AutoScore, CAL_NAMES } from './cam.js';
 import { logThrow, throwsOf, clearThrows } from './throwlog.js';
+import { countVisit, uncountVisit, visitStats, backfill180 } from './visits.js';
 import { analyze, tips as analysisTips, scatterSvg, groupingSvg } from './analysis.js';
 import { OnlineSession, seekOpponent, LOBBY_MODES, cleanCode } from './online.js';
 import { Presence, myCode, prettyCode, friends, addFriend, removeFriend, cleanFriendCode } from './friends.js';
@@ -677,6 +678,7 @@ function pickCpu() {
 
 // ================================================================== Spielen
 function startGame(setup, resume = null, opts = {}) {
+  ui.visitStack = [];
   const G = gameById(setup.id);
   ui.isOnline = !!opts.online;
   const game = new G(setup.cfg, setup.players);
@@ -869,6 +871,13 @@ function handleEvent(ev) {
   if (ev.type === 'invalid') { toast('Diese Punktzahl ist mit 3 Darts nicht möglich', 'warn'); return; }
   if (ev.type === 'turn') {
     const p = g.players[ev.player];
+    if (!p.cpu && !p.remote && !ev.bust && (g.meta.id === 'x01' || g.meta.id === 'scoring') && ev.total != null) {
+      const t = Date.now();
+      countVisit(p.id, ev.total, t);
+      ui.visitStack = ui.visitStack || [];
+      ui.visitStack.push({ pid: p.id, score: ev.total, t, depth: g.undoStack.length });
+      if (ui.visitStack.length > 50) ui.visitStack.shift();
+    }
     if (ev.bust) { sfx.bust(); buzz(120); bigFlash('BUST', 'bust'); }
     if (ev.total === 180 && (g.meta.id === 'x01' || g.meta.id === 'scoring') && !ev.bust) { sfx.fanfare(); confetti(120); bigFlash('180!', 'max'); buzz(300); }
     else if (ev.total >= 140 && !ev.bust && (g.meta.id === 'x01' || g.meta.id === 'scoring')) { sfx.cheer(0.5); bigFlash(String(ev.total), 'ton'); }
@@ -974,6 +983,11 @@ function undo() {
   g.undo();
   // gegen die CPU: bis zur letzten eigenen Eingabe zurück
   while (g.canUndo() && curPlayer().cpu) g.undo();
+  // zurückgenommene Aufnahmen auch aus der Aufnahmen-Statistik entfernen
+  while (ui.visitStack && ui.visitStack.length && ui.visitStack[ui.visitStack.length - 1].depth > g.undoStack.length) {
+    const v = ui.visitStack.pop();
+    uncountVisit(v.pid, v.score, v.t);
+  }
   stopCalls();
   persist();
   render();
@@ -1038,6 +1052,7 @@ function viewStats() {
   <div class="row scrollx">${ps.map((p) => `<button class="chipbtn ${p.id === pid ? 'on' : ''}" data-act="statsP" data-id="${p.id}">${avatar(p, 'sm')} ${esc(p.name)}</button>`).join('')}</div>
   <button class="card online-cta an-cta" data-act="analyse"><span class="globe">🎯</span><div class="grow"><b>Wurfanalyse</b><small>Streuung aufs Board, Tendenz, Entwicklung & Trainingstipps</small></div><span class="chev">›</span></button>
   <section class="kgrid">${kp.map(([n, v]) => `<div><b>${v}</b><small>${n}</small></div>`).join('')}</section>
+  ${visitsCard(pid)}
   <section class="card"><h3>📈 Schnitt-Verlauf (X01)</h3>${trendSvg(t.trend)}</section>
   <section class="card"><h3>🎯 Trefferbild</h3><p class="muted small">Alle Darts, die Feld für Feld eingegeben wurden.</p><div class="heat" id="heat"></div></section>
   <section class="card"><h3>🏋️ Trainings-Bestwerte</h3>${tr.map(([n, v]) => `<div class="row between line"><span>${n}</span><b>${v}</b></div>`).join('')}</section>
@@ -1048,6 +1063,28 @@ function viewStats() {
     return `<div class="hrow"><span class="gi sm">${G ? G.meta.icon : '🎯'}</span><div class="grow"><b>${G ? esc(G.meta.name) : g.game}${g.cfg && g.cfg.start ? ' ' + g.cfg.start : ''}</b><small>${new Date(g.date).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}${vs ? ' · vs. ' + esc(vs) : ''}</small></div>
       <div class="hres ${r.won ? 'w' : ''}">${g.game === 'x01' ? 'Ø ' + fmt(r.avg) : esc(r.score)}<small>${g.players.length > 1 ? (r.won ? 'Sieg' : 'Niederlage') : ''}</small></div></div>`;
   }).join('') || '<p class="muted">Noch keine Spiele – leg los!</p>'}</section>`;
+}
+
+function visitsCard(pid) {
+  backfill180(pid, store.history());
+  const v = visitStats(pid);
+  if (!v.count) return `<section class="card"><h3>🏅 Deine Aufnahmen</h3><p class="muted small">Sobald du X01 oder Scoring spielst, zählt die App hier jede Punktzahl, die du pro Aufnahme wirfst – z. B. wie oft du schon 180 oder 125 geworfen hast.</p></section>`;
+  const date = (t) => (t ? new Date(t).toLocaleDateString('de-DE') : '');
+  const pctTxt = (x) => (x == null ? '–' : Math.round(x * 100) + ' %');
+  const trend = (() => {
+    if (v.cur100 == null || v.prev100 == null || v.curN < 10 || v.prevN < 10) return '';
+    const d = Math.round((v.cur100 - v.prev100) * 100);
+    return `<p class="small ${d > 0 ? 'good' : 'muted'}">${d > 0 ? '📈' : d < 0 ? '📉' : '➡️'} Anteil Aufnahmen ab 100: diesen Monat ${pctTxt(v.cur100)}, im Vormonat ${pctTxt(v.prev100)}${d ? ` (${d > 0 ? '+' : ''}${d} Prozentpunkte)` : ''}.</p>`;
+  })();
+  const high = v.scores.filter((s) => s >= 100);
+  const maxBand = Math.max(1, ...v.bands.map((b) => b.n));
+  return `<section class="card visits"><h3>🏅 Deine Aufnahmen</h3>
+    <div class="vbest"><div><small>Höchste Aufnahme</small><b>${v.best}</b></div><div><small>geworfen</small><b>${v.total[v.best]}×</b></div><div><small>zuletzt</small><b class="d">${date(v.last[v.best])}</b></div></div>
+    ${high.length ? `<h4>Alle Aufnahmen ab 100</h4><div class="vchips">${high.map((s) => `<span class="${s === 180 ? 'max' : s >= 140 ? 'hi' : ''}" title="zuletzt ${date(v.last[s])}"><b>${s}</b> ×${v.total[s]}</span>`).join('')}</div>` : ''}
+    <h4>Verteilung (${v.count} Aufnahmen)</h4>
+    ${v.bands.map((b) => `<div class="hbar"><span>${b.label}</span><i style="width:${(b.n / maxBand) * 100}%"></i><b>${b.n}</b></div>`).join('')}
+    <h4>Am häufigsten geworfen</h4><div class="vchips">${v.top.map((x) => `<span><b>${x.s}</b> ×${x.n}</span>`).join('')}</div>
+    ${trend}</section>`;
 }
 
 function trendSvg(tr) {
