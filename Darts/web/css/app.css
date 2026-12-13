@@ -466,3 +466,12 @@ select.sel { font: inherit; color: var(--tx); background: var(--bg2); border: 1p
 .dgrid div.good { border-color: #2e9e4f; } .dgrid div.bad { border-color: #e5393588; }
 .dgrid b { display: block; } .dgrid span { font-weight: 800; } .dgrid small { display: block; color: var(--mu); font-size: .7rem; }
 .small.good { color: #69f0ae; }
+
+/* Aufnahmen-Statistik */
+.visits h4 { margin: 14px 0 6px; font-size: .82rem; color: var(--mu); text-transform: uppercase; letter-spacing: .06em; }
+.vbest { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 8px; }
+.vbest div { background: linear-gradient(180deg, #2b2410, var(--bg2)); border: 1px solid #f5c54244; border-radius: 12px; padding: 8px 10px; }
+.vbest small { display: block; color: var(--mu); font-size: .7rem; } .vbest b { font-size: 1.6rem; font-weight: 900; color: var(--gold); } .vbest b.d { font-size: .95rem; color: var(--tx); }
+.vchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.vchips span { background: var(--bg2); border: 1px solid var(--line); border-radius: 99px; padding: 4px 10px; font-size: .82rem; color: var(--mu); }
+.vchips span b { color: var(--tx); } .vchips span.hi { border-color: #e5393588; } .vchips span.max { border-color: var(--gold); background: #2b2410; } .vchips span.max b { color: var(--gold); }

@@ -74,6 +74,11 @@ Installieren-Symbol (Bildschirm mit Pfeil) klicken. Mit Tastatur: Punktzahl tipp
 5. Falsch erkannt? **↶ Zurück** und per „Felder“ eingeben. Danebenwürfe mit **„Miss“** eintragen.
    Bei verändertem Licht oder bewegtem Handy: **„↻ Neu einlernen“** bzw. neu kalibrieren.
 
+## 🏅 Deine Aufnahmen
+
+*Statistik → „🏅 Deine Aufnahmen“*: höchste Aufnahme (z. B. 180) mit Anzahl und Datum, alle Aufnahmen ab 100
+(z. B. 125 ×7), Verteilung und Vergleich mit dem Vormonat. Gezählt wird bei X01 und Scoring; „Zurück“ zieht eine Aufnahme wieder ab.
+
 ## 🎯 Wurfanalyse
 
 *Statistik → „🎯 Wurfanalyse“* → Spieler und Zeitraum wählen. Du siehst:
