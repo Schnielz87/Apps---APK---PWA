@@ -307,11 +307,11 @@ export class X01 extends Base {
 const CRICKET = [20, 19, 18, 17, 16, 15, 25];
 // Spielertypen der CPU bei Cricket: close = Schließen, defense = Verteidigen, attack = Punkten, bull = Lust aufs Bull, chaos = Zufall
 const CRICKET_STYLES = [
-  { id: 'klassik', label: '🎯 Klassiker', close: 1.0, defense: 1.0, attack: 1.0, bull: 0.8, chaos: 0.5 },
-  { id: 'punkte', label: '💰 Punktejäger', close: 0.85, defense: 0.6, attack: 1.8, bull: 0.9, chaos: 0.6 },
-  { id: 'abwehr', label: '🛡️ Verteidiger', close: 1.0, defense: 1.9, attack: 0.7, bull: 0.8, chaos: 0.5 },
-  { id: 'bull', label: '🐂 Bull-Fan', close: 1.0, defense: 1.0, attack: 1.0, bull: 1.9, chaos: 0.7 },
-  { id: 'bauch', label: '🎲 Bauchgefühl', close: 1.0, defense: 1.0, attack: 1.1, bull: 1.1, chaos: 1.7 },
+  { id: 'klassik', label: '🎯 Klassiker', close: 1.0, defense: 1.0, attack: 1.0, bull: 0.8, chaos: 0.5, high: 0.4, bullPlan: -0.35 },
+  { id: 'punkte', label: '💰 Punktejäger', close: 0.85, defense: 0.6, attack: 1.8, bull: 0.9, chaos: 0.6, high: 0.3, bullPlan: -0.2 },
+  { id: 'abwehr', label: '🛡️ Verteidiger', close: 1.0, defense: 1.9, attack: 0.7, bull: 0.8, chaos: 0.5, high: 0.1, bullPlan: -0.2 },
+  { id: 'bull', label: '🐂 Bull-Fan', close: 1.0, defense: 1.0, attack: 1.0, bull: 1.9, chaos: 0.7, high: 0.15, bullPlan: 0.45 },
+  { id: 'bauch', label: '🎲 Bauchgefühl', close: 1.0, defense: 1.0, attack: 1.1, bull: 1.1, chaos: 1.7, high: 0, bullPlan: 0 },
 ];
 
 export class Cricket extends Base {
@@ -393,10 +393,21 @@ export class Cricket extends Base {
    * Verteidigen (Gegner punktet dort), Punkten (eigene Zahl zu, Gegner offen) – gewichtet nach Spielertyp,
    * Spielstand und etwas Zufall. Wer an einer Zahl dran ist, bleibt meist dabei.
    */
+  /** Persönlicher Spielplan der CPU: in welcher Reihenfolge sie ihre Zahlen schließen will (je Spiel neu gewürfelt). */
+  cpuPlan(p, st) {
+    this.s.plan = this.s.plan || {};
+    if (!this.s.plan[p]) {
+      const key = (x) => Math.random() + (x === 25 ? st.bullPlan : st.high * ((x - 15) / 5 - 0.5));
+      this.s.plan[p] = CRICKET.map((x) => [x, key(x)]).sort((a, b) => b[1] - a[1]).map((e) => e[0]);
+    }
+    return this.s.plan[p];
+  }
+
   cpuTarget() {
     const p = this.s.cur;
     const me = this.s.marks[p];
     const st = this.cpuStyle(p);
+    const plan = this.cpuPlan(p, st);
     const opp = this.players.map((_, i) => i).filter((i) => i !== p);
     const cut = this.cfg.variant === 'cutthroat', noscore = this.cfg.variant === 'noscore';
     const oppPts = opp.map((i) => this.s.pts[i]);
@@ -410,15 +421,16 @@ export class Cricket extends Base {
       const oppClosed = opp.some((i) => this.s.marks[i][x] >= 3);
       let u = 0;
       if (me[x] < 3) {
-        u = v * (1 + me[x] * 0.7) * st.close;                       // schließen, angefangene Zahlen bevorzugt
+        // schließen nach eigenem Spielplan (nicht nach Zahlenwert), angefangene Zahlen bevorzugt
+        u = 18 * (1 + (CRICKET.length - 1 - plan.indexOf(x)) * 0.45) * (1 + me[x] * 0.7) * st.close;
         if (oppClosed && !noscore) u += v * st.defense * (lead < 0 ? 1.6 : 1); // Gegner punktet hier → zumachen
         if (!oppOpen && !oppClosed) u *= 1;
       } else if (oppOpen && !noscore) {
         u = v * st.attack * (lead < 0 ? 1.5 : lead > 50 ? 0.45 : 1);  // punkten
+        if (x === 25) u *= 0.6 * st.bull;                              // aufs Bull punkten ist schwer
       }
-      if (x === 25) u *= 0.5 * st.bull;                                // Bull ist schwer – meist erst spät
       if (this.s.lastAim[p] === x && u > 0) u *= 1.4;                   // dranbleiben
-      u *= 1 + (Math.random() - 0.5) * st.chaos;                         // Bauchgefühl
+      u *= 1 + (Math.random() - 0.5) * 0.5 * st.chaos;                   // etwas Bauchgefühl je Dart
       if (u > bestU) { bestU = u; best = x; }
     }
     if (best == null) best = CRICKET.find((x) => me[x] < 3) ?? 20;
