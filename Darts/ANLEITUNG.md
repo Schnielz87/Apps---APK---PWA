@@ -74,6 +74,16 @@ Installieren-Symbol (Bildschirm mit Pfeil) klicken. Mit Tastatur: Punktzahl tipp
 5. Falsch erkannt? **↶ Zurück** und per „Felder“ eingeben. Danebenwürfe mit **„Miss“** eintragen.
    Bei verändertem Licht oder bewegtem Handy: **„↻ Neu einlernen“** bzw. neu kalibrieren.
 
+## 🎯 Wurfanalyse
+
+*Statistik → „🎯 Wurfanalyse“* → Spieler und Zeitraum wählen. Du siehst:
+- **Streuungsbild:** alle Würfe als Punkte auf dem Board.
+- **Gruppierung ums Ziel:** wohin deine Darts im Schnitt vom Ziel abweichen (gelber Punkt) und wie stark sie streuen (Kreis).
+- **Entwicklung:** Abstand zum Ziel pro Woche – sinkt die Linie, wirst du genauer.
+- **Analyse & Trainingstipps** mit Knopf direkt zum passenden Training.
+
+Am genauesten ist die Analyse, wenn du im Spiel die Eingabe **„Scheibe“** (Treffer antippen) oder **„Kamera“** nutzt.
+
 ## ❓ Häufige Fragen
 
 - **Kein Ton auf dem iPhone?** Stumm-Schalter an der Seite aus, Lautstärke hoch; einmal auf den Bildschirm tippen.

@@ -34,6 +34,9 @@ Sprachausgabe und Selbst-Update).
 - **Eingabe:** Summe per Tastenfeld (schnell), Feld für Feld (S/D/T), oder direkt auf der Scheibe. Rückgängig jederzeit.
 - **Checkout-Hilfe** für jeden Rest, inklusive Bogey-Warnung.
 - **Motivation:** XP & Level mit Rängen, 29 Erfolge, Tages-Challenge, Tages-Serie, persönliche Rekorde.
+- **🎯 Wurfanalyse je Spieler** (`web/js/throwlog.js`, `web/js/analysis.js`): jeder eingegebene Dart wird mit Trefferpunkt und Ziel gespeichert –
+  Streuungsbild aufs Board, Gruppierung ums Ziel (Tendenz + Streukreis), Entwicklung pro Woche, Triple-/Doppelquote,
+  T20-Umfeld, Doppel-Übersicht und Trainingstipps mit Direktstart. Zeitraum 7/30/90 Tage oder gesamt.
 - **Statistik:** Ø 3-Dart, First 9, Checkout-Quote, 180er/140+/100+, bestes Leg, Verlauf-Diagramm, Trefferbild (Heatmap).
 - **📷 Kamera-Autoscore (Beta, zuschaltbar):** Handy auf Stativ, Scheibe wird automatisch erkannt
   (rot-grüne Ringe → Oval, `web/js/boarddetect.js`) und kalibriert, erkennt neue Darts per Bildvergleich
