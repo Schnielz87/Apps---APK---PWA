@@ -11,6 +11,8 @@ import { RULES, TIPS } from './rules.js';
 import { initUpdates, onUpdate, checkNow, installNow, setAuto, APP_VERSION, updateState } from './update.js';
 import { nativeBridge, isApk, onNative } from './native.js';
 import { AutoScore, CAL_NAMES } from './cam.js';
+import { logThrow, throwsOf, clearThrows } from './throwlog.js';
+import { analyze, tips as analysisTips, scatterSvg, groupingSvg } from './analysis.js';
 import { OnlineSession, seekOpponent, LOBBY_MODES, cleanCode } from './online.js';
 import { Presence, myCode, prettyCode, friends, addFriend, removeFriend, cleanFriendCode } from './friends.js';
 
@@ -78,7 +80,7 @@ function go(view, opts = {}) {
 
 function render() {
   const v = $('#view');
-  const map = { home: viewHome, games: viewGames, setup: viewSetup, play: viewPlay, result: viewResult, stats: viewStats, awards: viewAwards, more: viewMore, help: viewHelp, online: viewOnline };
+  const map = { home: viewHome, games: viewGames, setup: viewSetup, play: viewPlay, result: viewResult, stats: viewStats, awards: viewAwards, more: viewMore, help: viewHelp, online: viewOnline, analyse: viewAnalyse };
   v.innerHTML = (map[ui.view] || viewHome)();
   v.classList.remove('enter');
   if (ui.enter) { void v.offsetWidth; v.classList.add('enter'); ui.enter = false; }
@@ -86,6 +88,7 @@ function render() {
   if (ui.justSel) { const j = v.querySelector(ui.justSel); if (j) j.classList.add('just'); ui.justSel = null; }
   if (ui.view === 'play') afterPlayRender();
   if (ui.view === 'stats') afterStatsRender();
+  if (ui.view === 'analyse') loadAnalyse();
   renderTop();
 }
 
@@ -849,7 +852,13 @@ function humanDart(d, pos = null) {
   if (!g || g.s.over || curPlayer().cpu || curPlayer().remote || ui.busy) return;
   buzz(12);
   d.seg === 0 ? sfx.miss() : sfx.hit(d.mult);
-  const ev = localThrow(d, pos || pointIn(d));
+  const at = pos || pointIn(d);
+  // Für die Wurfanalyse: Ziel laut Spielsituation (bei Cricket gibt es kein eindeutiges Ziel)
+  let aim = null;
+  if (g.meta.id !== 'cricket') { try { aim = g.cpuTarget(); } catch (e) { aim = null; } }
+  logThrow({ p: curPlayer().id, t: Date.now(), x: Math.round(at.x * 10) / 10, y: Math.round(at.y * 10) / 10, s: d.seg, m: d.mult,
+    as: aim ? aim.seg : null, am: aim ? aim.mult : null, src: pos ? (ui.input === 'camera' ? 'camera' : 'board') : 'segments', g: g.meta.id });
+  const ev = localThrow(d, at);
   ui.mult = 1;
   handleEvent(ev);
 }
@@ -1027,6 +1036,7 @@ function viewStats() {
   ];
   return `
   <div class="row scrollx">${ps.map((p) => `<button class="chipbtn ${p.id === pid ? 'on' : ''}" data-act="statsP" data-id="${p.id}">${avatar(p, 'sm')} ${esc(p.name)}</button>`).join('')}</div>
+  <button class="card online-cta an-cta" data-act="analyse"><span class="globe">🎯</span><div class="grow"><b>Wurfanalyse</b><small>Streuung aufs Board, Tendenz, Entwicklung & Trainingstipps</small></div><span class="chev">›</span></button>
   <section class="kgrid">${kp.map(([n, v]) => `<div><b>${v}</b><small>${n}</small></div>`).join('')}</section>
   <section class="card"><h3>📈 Schnitt-Verlauf (X01)</h3>${trendSvg(t.trend)}</section>
   <section class="card"><h3>🎯 Trefferbild</h3><p class="muted small">Alle Darts, die Feld für Feld eingegeben wurden.</p><div class="heat" id="heat"></div></section>
@@ -1063,6 +1073,84 @@ function afterStatsRender() {
   Object.entries(heat).forEach(([k, v]) => { norm[k] = Math.sqrt(v / max); });
   const el = $('#heat');
   if (el) el.innerHTML = Object.keys(heat).length ? boardSvg({ heat: norm }) : '<p class="muted">Noch keine Daten – nutze im Spiel die Eingabe „Felder“ oder „Scheibe“.</p>';
+}
+
+// ================================================================== Wurfanalyse
+const AN_RANGES = [['7', '7 Tage'], ['30', '30 Tage'], ['90', '3 Monate'], ['all', 'Gesamt']];
+function viewAnalyse() {
+  const ps = store.profiles();
+  const pid = ui.anPid || activeProfile().id;
+  const r = ui.anRange || '30';
+  return `<div class="setup-head"><button class="back" data-go="stats">‹</button><span class="gi">🎯</span><div><h2>Wurfanalyse</h2><small>Wie streuen deine Darts – und wo lohnt sich Training?</small></div></div>
+  <div class="row scrollx">${ps.map((p) => `<button class="chipbtn ${p.id === pid ? 'on' : ''}" data-act="anP" data-id="${p.id}">${avatar(p, 'sm')} ${esc(p.name)}</button>`).join('')}</div>
+  <div class="seg" style="margin:10px 0 12px">${AN_RANGES.map(([k, l]) => `<button class="${r === k ? 'on' : ''}" data-act="anR" data-r="${k}">${l}</button>`).join('')}</div>
+  <div id="anBody"><section class="card center muted">Lade Wurfdaten …</section></div>`;
+}
+
+async function loadAnalyse() {
+  const pid = ui.anPid || activeProfile().id;
+  const r = ui.anRange || '30';
+  const day = 86400000;
+  const since = r === 'all' ? 0 : Date.now() - (+r) * day;
+  const all = await throwsOf(pid, 0);
+  const cur = all.filter((x) => x.t >= since);
+  const prev = r === 'all' ? null : all.filter((x) => x.t >= since - (+r) * day && x.t < since);
+  const el = $('#anBody');
+  if (!el || ui.view !== 'analyse') return;
+  if (!cur.length) {
+    el.innerHTML = `<section class="card center"><div style="font-size:2.4rem">🎯</div><b>Noch keine Würfe in diesem Zeitraum</b>
+      <p class="muted small">Ab jetzt wird jeder Dart gespeichert, den du im Spiel mit „Felder“, „Scheibe“ oder „Kamera“ eingibst. Am genauesten wird die Analyse mit „Scheibe“ (Antippen) oder „Kamera“.</p></section>`;
+    return;
+  }
+  const a = analyze(cur);
+  const pa = prev && prev.length ? analyze(prev) : null;
+  const pctS = (x) => (x.att ? Math.round((x.hit / x.att) * 100) + ' %' : '–');
+  const dir = (() => {
+    const p = [];
+    if (Math.abs(a.bias.x) >= 2) p.push(`${Math.round(Math.abs(a.bias.x))} mm ${a.bias.x < 0 ? 'links' : 'rechts'}`);
+    if (Math.abs(a.bias.y) >= 2) p.push(`${Math.round(Math.abs(a.bias.y))} mm ${a.bias.y < 0 ? 'hoch' : 'tief'}`);
+    return p.join(', ') || 'mittig ✓';
+  })();
+  const cmp = (now, before, lowerBetter = true) => {
+    if (before == null || !isFinite(before) || !before) return '';
+    const d = now - before;
+    if (Math.abs(d) < 0.5) return '<em class="cmp">±0</em>';
+    const good = lowerBetter ? d < 0 : d > 0;
+    return `<em class="cmp ${good ? 'up' : 'down'}">${good ? '▲' : '▼'} ${Math.abs(Math.round(d))}</em>`;
+  };
+  const kp = [
+    ['Darts erfasst', `${a.n}`, `davon ${a.precise} genau`],
+    ['Ø Abstand zum Ziel', a.off.length ? `${Math.round(a.rms)} mm` : '–', pa && pa.off.length ? cmp(a.rms, pa.rms) + ' ggü. davor' : 'kleiner = besser'],
+    ['Streuung', a.off.length ? `±${Math.round(a.sd)} mm` : '–', 'um deinen Mittelpunkt'],
+    ['Tendenz', a.off.length ? dir : '–', 'Mittelpunkt vs. Ziel'],
+    ['Triple-Quote', pctS(a.tri), `${a.tri.att} Versuche`],
+    ['Doppelquote', pctS(a.dbl), `${a.dbl.att} Versuche`],
+  ];
+  const t = a.t20;
+  const bar = (label, v) => `<div class="hbar"><span>${label}</span><i style="width:${t.n ? (v / t.n) * 100 : 0}%"></i><b>${t.n ? Math.round((v / t.n) * 100) : 0} %</b></div>`;
+  const trendHtml = (() => {
+    if (a.trend.length < 2) return '<p class="muted small">Sobald Würfe aus mindestens zwei Wochen da sind, siehst du hier, ob du näher ans Ziel kommst.</p>';
+    const W = 320, H = 120, pad = 24, vals = a.trend.map((x) => x.v);
+    const max = Math.ceil(Math.max(...vals) / 5) * 5 + 5, min = Math.max(0, Math.floor(Math.min(...vals) / 5) * 5 - 5);
+    const X = (i) => pad + (i * (W - pad - 8)) / (a.trend.length - 1), Y = (v) => H - 18 - ((v - min) / (max - min || 1)) * (H - 28);
+    const first = vals[0], last = vals[vals.length - 1], better = last < first;
+    return `<svg viewBox="0 0 ${W} ${H}" class="trend"><text x="2" y="${Y(max) + 4}" class="ax">${max} mm</text><text x="2" y="${Y(min)}" class="ax">${min}</text>
+      <polyline points="${a.trend.map((p, i) => `${X(i).toFixed(1)},${Y(p.v).toFixed(1)}`).join(' ')}" class="line"/>${a.trend.map((p, i) => `<circle cx="${X(i)}" cy="${Y(p.v)}" r="2.8" class="dot"/>`).join('')}
+      ${a.trend.map((p, i) => (i % Math.ceil(a.trend.length / 5) === 0 ? `<text x="${X(i)}" y="${H - 3}" text-anchor="middle" class="ax">${new Date(p.t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}</text>` : '')).join('')}</svg>
+      <p class="small ${better ? 'good' : 'muted'}">${better ? `📉 Von ${Math.round(first)} auf ${Math.round(last)} mm – du triffst näher ans Ziel!` : `Ø Abstand pro Woche (kleiner = besser): zuletzt ${Math.round(last)} mm.`}</p>`;
+  })();
+  const tipList = analysisTips(a, pa);
+  el.innerHTML = `
+  <section class="kgrid an">${kp.map(([n, v, sub]) => `<div><b>${v}</b><small>${n}</small><small class="sub">${sub}</small></div>`).join('')}</section>
+  <section class="card"><h3>🧠 Analyse & Trainingstipps</h3>${tipList.map((x) => `<div class="tip-row"><span>${x.icon}</span><p>${esc(x.text)}</p>${x.game ? `<button class="btn small" data-act="setup" data-g="${x.game}">Trainieren ›</button>` : ''}</div>`).join('')}</section>
+  <section class="card"><h3>🎯 Streuungsbild</h3><div class="heat">${scatterSvg(boardSvg, cur)}</div>
+    <p class="muted small"><span class="lg p"></span> genau (Scheibe/Kamera) &nbsp; <span class="lg a"></span> aus „Felder“ (Stelle im Feld geschätzt)</p></section>
+  ${a.off.length ? `<section class="card"><h3>➕ Gruppierung ums Ziel</h3><div class="groupwrap">${groupingSvg(a)}</div>
+    <p class="muted small">Jeder Punkt = Abweichung eines Darts vom Ziel (Mitte). <b style="color:var(--gold)">Gelb</b> = dein durchschnittlicher Treffpunkt, Kreis = deine Streuung. Liegt der gelbe Punkt nicht in der Mitte, hast du eine Tendenz in diese Richtung.</p></section>` : ''}
+  <section class="card"><h3>📉 Entwicklung</h3>${trendHtml}</section>
+  ${t.n >= 6 ? `<section class="card"><h3>🔥 Würfe auf T20 – wo landen sie?</h3>${bar('T20', t.T20)}${bar('S20', t.S20)}${bar('1er-Seite', t.eins)}${bar('5er-Seite', t.fuenf)}${bar('Sonstige', t.sonst)}<p class="muted small">${t.n} Würfe mit Ziel T20</p></section>` : ''}
+  ${a.doubles.length ? `<section class="card"><h3>🧩 Doppel</h3><div class="dgrid">${a.doubles.slice().sort((x, y) => y.rate - x.rate).map((d) => `<div class="${d.rate >= 0.3 ? 'good' : d.rate < 0.12 ? 'bad' : ''}"><b>${d.k}</b><span>${Math.round(d.rate * 100)} %</span><small>${d.att}×</small></div>`).join('')}</div></section>` : ''}
+  <button class="btn ghost wide danger" data-act="anClear">Wurfdaten dieses Spielers löschen</button>`;
 }
 
 // ================================================================== Erfolge
@@ -1466,6 +1554,14 @@ function onClick(e) {
       break;
     }
     case 'voiceNew': newVoiceModal(); break;
+    case 'analyse': ui.anPid = ui.statsPid || activeProfile().id; launch(el, () => go('analyse')); break;
+    case 'anP': ui.anPid = el.dataset.id; render(); break;
+    case 'anR': ui.anRange = el.dataset.r; ui.justSel = `[data-act="anR"][data-r="${el.dataset.r}"]`; render(); break;
+    case 'anClear': {
+      const pr = store.profiles().find((x) => x.id === ui.anPid);
+      if (pr && confirm(`Alle gespeicherten Würfe von ${pr.name} löschen? Die Spielstatistik bleibt erhalten.`)) clearThrows(pr.id).then(() => { toast('Wurfdaten gelöscht'); render(); });
+      break;
+    }
     case 'onlMode': ui.onl.mode = el.dataset.id; ui.justSel = `[data-act="onlMode"][data-id="${el.dataset.id}"]`; render(); break;
     case 'onlHost': onlineHost(); break;
     case 'frRefresh': if (presence) { presence.checkAll(); toast('Prüfe, wer online ist …'); } else startPresence(); break;
@@ -1644,6 +1740,7 @@ window.__dartsBack = () => {
     if ($('#modal').className !== 'hidden') { closeModal(); return true; }
     if (ui.view === 'play') { askLeave(); return true; }
     if (['setup', 'help'].includes(ui.view)) { go('games'); return true; }
+    if (ui.view === 'analyse') { go('stats'); return true; }
     if (ui.view === 'online') { onlineCancel(); return true; }
     if (ui.view === 'result' && ui.isOnline) { leaveOnline(); return true; }
     if (ui.view !== 'home') { go('home'); return true; }
