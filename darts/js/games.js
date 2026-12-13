@@ -89,7 +89,7 @@ class Base {
     return this.players.map((pl, i) => {
       const st = this.s.st[i];
       return {
-        id: pl.id, name: pl.name, cpu: pl.cpu || 0, won: this.s.winner === i, darts: st.darts, score: this.score(i),
+        id: pl.id, name: pl.name, cpu: pl.cpu || 0, won: this.s.winner === i, darts: st.darts, score: this.score(i), visits: st.visits,
         hits: st.hits,
       };
     });
