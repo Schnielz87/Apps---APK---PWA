@@ -993,12 +993,13 @@ function viewResult() {
   const { entry, out, legs } = ui.lastResult;
   const G = gameById(entry.game);
   const w = entry.players[entry.winner];
+  const rounds = Math.max(0, ...entry.players.map((p) => p.visits || 0));
   const isX = entry.game === 'x01';
   const rows = isX
-    ? [['Ø 3-Dart', (r) => fmt(r.avg)], ['First 9 Ø', (r) => fmt(r.f9)], ['Legs', (r) => r.legsWon], ['Darts', (r) => r.darts], ['Checkout', (r) => `${r.coHit}/${r.coAtt}`], ['Höchstes Finish', (r) => r.hiFinish || '–'], ['Bestes Leg', (r) => (r.bestLeg ? r.bestLeg + ' Darts' : '–')], ['180 / 140+ / 100+', (r) => `${r.c180} / ${r.c140} / ${r.c100}`], ['Höchste Aufnahme', (r) => r.hiVisit]]
-    : [['Ergebnis', (r) => r.score], ['Darts', (r) => r.darts], ...(entry.game === 'cricket' ? [['MPR', (r) => fmt(r.mpr, 2)]] : [])];
+    ? [['Ø 3-Dart', (r) => fmt(r.avg)], ['First 9 Ø', (r) => fmt(r.f9)], ['Legs', (r) => r.legsWon], ['Runden', (r) => r.visits ?? '–'], ['Darts', (r) => r.darts], ['Checkout', (r) => `${r.coHit}/${r.coAtt}`], ['Höchstes Finish', (r) => r.hiFinish || '–'], ['Bestes Leg', (r) => (r.bestLeg ? r.bestLeg + ' Darts' : '–')], ['180 / 140+ / 100+', (r) => `${r.c180} / ${r.c140} / ${r.c100}`], ['Höchste Aufnahme', (r) => r.hiVisit]]
+    : [['Ergebnis', (r) => r.score], ['Runden', (r) => r.visits ?? '–'], ['Darts', (r) => r.darts], ...(entry.game === 'cricket' ? [['MPR', (r) => fmt(r.mpr, 2)]] : [])];
   return `
-  <section class="result-hero"><div class="trophy">🏆</div><h2>${w ? esc(w.name) : '–'}</h2><p>${entry.players.length > 1 ? 'gewinnt' : 'Training beendet'} · ${esc(G.meta.name)}</p></section>
+  <section class="result-hero"><div class="trophy">🏆</div><h2>${w ? esc(w.name) : '–'}</h2><p>${entry.players.length > 1 ? 'gewinnt' : 'Training beendet'} · ${esc(G.meta.name)}${rounds ? ` · nach ${rounds} ${rounds === 1 ? 'Runde' : 'Runden'}` : ''}</p></section>
   <section class="card"><table class="rtab"><tr><th></th>${entry.players.map((p) => `<th>${esc(p.name)}</th>`).join('')}</tr>
     ${rows.map(([n, f]) => `<tr><td>${n}</td>${entry.players.map((r) => `<td>${f(r)}</td>`).join('')}</tr>`).join('')}</table></section>
   ${legs.length > 1 ? `<section class="card"><h3>Legs</h3>${legs.map((l, i) => `<div class="row between"><span>Leg ${i + 1}: ${esc(entry.players[l.winner].name)}</span><small>${l.darts} Darts · Finish ${l.finish}</small></div>`).join('')}</section>` : ''}
