@@ -1,5 +1,5 @@
 // Alle Spielmodi. Jedes Spiel hält seinen Zustand in this.s (reines JSON) – so ist „Rückgängig“ ein einfacher Schnappschuss.
-import { dart, value, label, isDouble, MISS } from './board.js';
+import { dart, value, label, isDouble, MISS, ringAt } from './board.js';
 import { bestCheckout, checkoutText, aimFor, isFinishable, minDarts } from './checkout.js';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -951,6 +951,122 @@ export class Elimination extends Base {
   }
 }
 
-export const GAMES = [X01, Cricket, Elimination, AroundClock, Bobs27, CheckoutTraining, ScoreTraining, DoublesTraining, Ladder121, Shanghai, HalveIt, Killer, Baseball];
+// ================================================================== Copycat
+/** Feldname für Anzeige und Ansage. */
+export function fieldName(f, mode = 'exakt') {
+  if (!f) return '';
+  if (f.seg === 25) return mode === 'zahl' ? 'Bull (25 oder 50)' : f.mult === 2 ? 'Bull' : '25 (äußeres Bull)';
+  if (mode === 'zahl') return `die ${f.seg}`;
+  if (f.mult === 3) return `T${f.seg}`;
+  if (f.mult === 2) return `D${f.seg}`;
+  return mode === 'exakt' ? `${f.ring === 'in' ? 'Innen' : 'Außen'} ${f.seg}` : `Single ${f.seg}`;
+}
+
+export class Copycat extends Base {
+  static meta = {
+    id: 'copycat', name: 'Copycat', icon: '🪞', cat: 'match', min: 2, max: 8,
+    desc: 'Einer legt ein Feld vor – alle müssen genau dorthin nachwerfen. Daneben = ein Leben weniger.',
+    options: [
+      { key: 'lives', label: 'Leben', values: [3, 5], def: 3 },
+      { key: 'match', label: 'Wie genau nachmachen?', values: ['exakt', 'feld', 'zahl'], names: ['Exakt (Innen/Außen)', 'Feld (Single/D/T)', 'Nur die Zahl'], def: 'exakt' },
+      { key: 'darts', label: 'Darts zum Nachmachen', values: [1, 2, 3], def: 1 },
+      { key: 'bonus', label: 'Volltreffer-Bonus', values: [false, true], names: ['Aus', 'An – 1. Dart trifft = Leben zurück'], def: false },
+    ],
+  };
+  init() {
+    Object.assign(this.s, { lives: this.players.map(() => this.cfg.lives), phase: 'lead', leader: 0, target: null, queue: [], justLed: false, copied: this.players.map(() => 0), set: this.players.map(() => 0) });
+  }
+  /** Showdown ab Runde 10: nur noch 1 Dart, kein Bonus – so endet jedes Spiel. */
+  get showdown() { return this.s.round >= 10; }
+  get dartsNow() { return this.showdown ? 1 : this.cfg.darts; }
+  get perTurn() { return this.s.phase === 'lead' ? 3 : this.dartsNow; }
+  alive(i) { return this.s.lives[i] > 0; }
+  nextAlive(i) { const n = this.players.length; for (let k = 1; k <= n; k++) { const j = (i + k) % n; if (this.alive(j)) return j; } return i; }
+  fieldOf(d, pos) { return { seg: d.seg, mult: d.mult, ring: d.seg !== 25 && d.mult === 1 ? (pos ? ringAt(pos.x, pos.y) : d.ring || 'out') : null }; }
+  matches(f, d, pos) {
+    if (d.seg !== f.seg) return false;
+    if (this.cfg.match === 'zahl') return true;
+    if (d.mult !== f.mult) return false;
+    if (this.cfg.match === 'feld' || d.mult !== 1 || d.seg === 25) return true;
+    return this.fieldOf(d, pos).ring === f.ring;
+  }
+  onDart(p, d) {
+    const pos = this.s.turn[this.s.turn.length - 1].pos;
+    if (this.s.phase === 'lead') {
+      if (d.seg === 0) {
+        if (this.s.turn.length >= 3) return { end: true, noTarget: true, text: 'Keine Vorlage – der Nächste legt vor' };
+        return {};
+      }
+      this.s.target = this.fieldOf(d, pos);
+      this.s.phase = 'copy';
+      this.s.set[p]++;
+      const q = [];
+      for (let j = this.nextAlive(p); j !== p; j = this.nextAlive(j)) q.push(j);
+      this.s.queue = q;
+      this.s.justLed = true;
+      return { end: true, newTarget: true, text: `🎯 Vorlage: ${fieldName(this.s.target, this.cfg.match)}` };
+    }
+    // Nachmachen
+    if (this.matches(this.s.target, d, pos)) {
+      this.s.copied[p]++;
+      let bonus = false;
+      if (this.cfg.bonus && !this.showdown && this.s.turn.length === 1 && this.s.lives[p] < this.cfg.lives) { this.s.lives[p]++; bonus = true; }
+      return { end: true, copyHit: true, bonus };
+    }
+    if (this.s.turn.length < this.dartsNow) return {};
+    this.s.lives[p]--;
+    const out = this.s.lives[p] <= 0;
+    const left = this.players.map((_, i) => i).filter((i) => this.alive(i));
+    if (left.length === 1) { this.s.over = true; this.s.winner = left[0]; return { end: true, lifeLost: true, out, call: { phrase: 'match' } }; }
+    return { end: true, lifeLost: true, out, lostBy: p };
+  }
+  onTurnEnd(p, ev) { if (!ev.call) ev.call = { quiet: true }; }
+  advance() {
+    if (this.s.over) return;
+    if (this.s.phase === 'lead') { // Vorleger hat nichts getroffen → nächster legt vor
+      this.s.leader = this.nextAlive(this.s.leader); this.s.cur = this.s.leader; this.s.round++;
+      if (this.s.round === 10) this.s.showdownNow = true;
+      return;
+    }
+    if (this.s.justLed) { this.s.justLed = false; this.s.cur = this.s.queue[0]; return; }
+    this.s.queue.shift();
+    this.s.queue = this.s.queue.filter((i) => this.alive(i));
+    if (this.s.queue.length) { this.s.cur = this.s.queue[0]; return; }
+    // Runde vorbei → nächster lebender Spieler legt vor
+    this.s.phase = 'lead'; this.s.target = null;
+    this.s.leader = this.nextAlive(this.s.leader);
+    this.s.cur = this.s.leader;
+    this.s.round++;
+    if (this.s.round === 10) this.s.showdownNow = true;
+  }
+  skip(i) { return !this.alive(i); }
+  score(i) { return this.s.lives[i] * 1000 + this.s.copied[i]; }
+  highlight() { return this.s.phase === 'copy' && this.s.target ? (this.cfg.match === 'zahl' ? { seg: this.s.target.seg, any: true } : this.s.target) : null; }
+  /** CPU legt je nach Stärke vor: schwach = große Außenfelder, stark = Triple/Doppel/Bull. */
+  cpuTarget() {
+    const p = this.s.cur;
+    if (this.s.phase === 'copy') { const t = this.s.target; return t.seg === 25 && this.cfg.match === 'zahl' ? dart(25, 1) : { ...t }; }
+    const lvl = this.players[p].cpu || 5;
+    const nums = [20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+    const n = nums[Math.floor(Math.random() * (lvl >= 6 ? 8 : 20))];
+    const r = Math.random();
+    if (lvl >= 8) return r < 0.4 ? dart(n, 3) : r < 0.75 ? dart(n, 2) : r < 0.9 ? dart(25, 2) : { ...dart(n, 1), ring: 'in' };
+    if (lvl >= 5) return r < 0.35 ? dart(n, 3) : r < 0.55 ? dart(n, 2) : r < 0.75 ? { ...dart(n, 1), ring: 'in' } : r < 0.85 ? dart(25, 1) : { ...dart(n, 1), ring: 'out' };
+    return r < 0.6 ? { ...dart(n, 1), ring: 'out' } : r < 0.85 ? { ...dart(n, 1), ring: 'in' } : dart(n, 3);
+  }
+  panel(i) {
+    const role = !this.alive(i) ? '☠️ ausgeschieden' : this.s.phase === 'lead' && i === this.s.cur ? '🎯 legt vor' : this.s.phase === 'copy' && i === this.s.leader ? '🎯 hat vorgelegt' : this.s.phase === 'copy' && this.s.queue.includes(i) ? '🪞 muss nachmachen' : '';
+    return { main: '', hearts: { n: Math.max(0, this.s.lives[i]), max: Math.max(this.cfg.lives, this.s.lives[i]) }, sub: role, extra: `✓ ${this.s.copied[i]}` };
+  }
+  hint() {
+    const p = this.s.cur;
+    const sd = this.showdown ? '⚡ Showdown · ' : `Runde ${this.s.round}/10 bis Showdown · `;
+    if (this.s.phase === 'lead') return `${sd}${this.players[p].name} legt vor – triff ein Feld deiner Wahl (Versuch ${this.s.turn.length + 1}/3)`;
+    return `${sd}Nachmachen: ${fieldName(this.s.target, this.cfg.match)} · Dart ${this.s.turn.length + 1}/${this.dartsNow}`;
+  }
+  result() { return super.result().map((r, i) => ({ ...r, score: this.s.lives[i], copied: this.s.copied[i] })); }
+}
+
+export const GAMES = [X01, Cricket, Elimination, Copycat, AroundClock, Bobs27, CheckoutTraining, ScoreTraining, DoublesTraining, Ladder121, Shanghai, HalveIt, Killer, Baseball];
 export const gameById = (id) => GAMES.find((g) => g.meta.id === id);
 export { MISS, isDouble };

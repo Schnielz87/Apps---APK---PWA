@@ -49,7 +49,7 @@ export function aimPoint(d) {
   if (d.seg === 25) return { x: 0, y: 0 };
   const i = ORDER.indexOf(d.seg);
   const ang = (i * 18 * Math.PI) / 180;
-  const r = d.mult === 3 ? 103 : d.mult === 2 ? 166 : 135; // Single: großes äußeres Feld
+  const r = d.mult === 3 ? 103 : d.mult === 2 ? 166 : d.ring === 'in' ? 58 : 135; // Single: äußeres Feld (oder innen)
   return { x: Math.sin(ang) * r, y: -Math.cos(ang) * r };
 }
 
@@ -118,26 +118,32 @@ function arcPath(r1, r2, a1, a2) {
  * Komplette Scheibe als SVG-Text. heat: optionale Map label→0..1 für die Treffer-Heatmap.
  * Jedes Feld trägt data-seg/data-mult, damit Antippen direkt den Dart ergibt.
  */
-export function boardSvg({ heat = null, numbers = true, id = '' } = {}) {
+/** Single innen (zwischen Bull und Triple) oder außen (zwischen Triple und Doppel)? */
+export const ringAt = (x, y) => (Math.hypot(x, y) < (R.tripleIn + R.tripleOut) / 2 ? 'in' : 'out');
+
+export function boardSvg({ heat = null, numbers = true, id = '', highlight = null } = {}) {
+  const hl = highlight;
   let s = `<svg ${id ? `id="${id}"` : ''} class="board" viewBox="-225 -225 450 450" xmlns="http://www.w3.org/2000/svg">`;
   s += `<circle r="225" fill="#0b0b0b"/><circle r="${R.doubleOut + 2}" fill="${C.black}"/>`;
-  const ring = (r1, r2, mult, colA, colB) => {
+  // markiertes Feld (z. B. Copycat-Vorlage): passt Zahl, Ring und ggf. innen/außen?
+  const isHl = (seg, mult, rg) => hl && hl.seg === seg && (hl.any || (hl.mult === mult && (mult !== 1 || seg === 25 || !hl.ring || hl.ring === rg)));
+  const ring = (r1, r2, mult, colA, colB, rg = '') => {
     ORDER.forEach((seg, i) => {
       const a1 = i * 18 - 9, a2 = i * 18 + 9;
       let fill = i % 2 === 0 ? colA : colB;
       const key = label({ seg, mult });
       if (heat) fill = heatColor(heat[key] || 0, i % 2 === 0);
-      s += `<path class="bseg" data-seg="${seg}" data-mult="${mult}" d="${arcPath(r1, r2, a1, a2)}" fill="${fill}" stroke="${C.wire}" stroke-width="0.6"/>`;
+      s += `<path class="bseg${isHl(seg, mult, rg) ? ' hl' : ''}" data-seg="${seg}" data-mult="${mult}"${rg ? ` data-ring="${rg}"` : ''} d="${arcPath(r1, r2, a1, a2)}" fill="${fill}" stroke="${C.wire}" stroke-width="0.6"/>`;
     });
   };
-  ring(R.outer, R.tripleIn, 1, C.black, C.cream);
+  ring(R.outer, R.tripleIn, 1, C.black, C.cream, 'in');
   ring(R.tripleIn, R.tripleOut, 3, C.red, C.green);
-  ring(R.tripleOut, R.doubleIn, 1, C.black, C.cream);
+  ring(R.tripleOut, R.doubleIn, 1, C.black, C.cream, 'out');
   ring(R.doubleIn, R.doubleOut, 2, C.red, C.green);
   const ob = heat ? heatColor(heat['25'] || 0, false) : C.green;
   const bb = heat ? heatColor(heat.Bull || 0, true) : C.red;
-  s += `<circle class="bseg" data-seg="25" data-mult="1" r="${R.outer}" fill="${ob}" stroke="${C.wire}" stroke-width="0.6"/>`;
-  s += `<circle class="bseg" data-seg="25" data-mult="2" r="${R.bull}" fill="${bb}" stroke="${C.wire}" stroke-width="0.6"/>`;
+  s += `<circle class="bseg${isHl(25, 1) ? ' hl' : ''}" data-seg="25" data-mult="1" r="${R.outer}" fill="${ob}" stroke="${C.wire}" stroke-width="0.6"/>`;
+  s += `<circle class="bseg${isHl(25, 2) ? ' hl' : ''}" data-seg="25" data-mult="2" r="${R.bull}" fill="${bb}" stroke="${C.wire}" stroke-width="0.6"/>`;
   if (numbers) {
     ORDER.forEach((seg, i) => {
       const a = (i * 18 * Math.PI) / 180;
@@ -184,6 +190,6 @@ export function pointIn(d) {
   }
   const i = ORDER.indexOf(d.seg);
   const ang = ((i * 18 + (Math.random() * 12 - 6)) * Math.PI) / 180;
-  const r = d.mult === 3 ? 100 + Math.random() * 5 : d.mult === 2 ? 163 + Math.random() * 5 : 112 + Math.random() * 45;
+  const r = d.mult === 3 ? 100 + Math.random() * 5 : d.mult === 2 ? 163 + Math.random() * 5 : d.ring === 'in' ? 30 + Math.random() * 60 : 112 + Math.random() * 45;
   return { x: Math.sin(ang) * r, y: -Math.cos(ang) * r };
 }
