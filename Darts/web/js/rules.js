@@ -32,6 +32,14 @@ export const RULES = {
 • Wird die Aufnahme danach überworfen, bleibt die Eliminierung trotzdem bestehen.
 • Über das Ziel geworfen = überworfen, die Aufnahme zählt nicht. Bei Double-Out muss der letzte Dart ein Doppel sein.
 • Wer zuerst genau das Ziel erreicht, gewinnt. Die App zeigt dir, mit welcher Punktzahl du gerade jemanden eliminieren kannst.`,
+  copycat: `Jeder Spieler hat 3 Leben (oder 5). Ein Spieler legt vor: sein erster Dart, der die Scheibe trifft, ist die Vorlage (bis zu 3 Versuche).
+• Alle anderen müssen genau dieses Feld treffen – nacheinander, mit 1 Dart (einstellbar 1–3).
+• Exakt heißt: Innen-Single (zwischen Bull und Triple), Außen-Single (zwischen Triple und Doppel), Doppel, Triple, 25 und Bull sind verschiedene Felder.
+• Wer es nicht schafft, verliert ein Leben 💔. Danach legt der nächste Spieler vor.
+• Volltreffer-Bonus (optional): wer mit dem 1. Dart nachmacht, bekommt ein verlorenes Leben zurück.
+• ⚡ Showdown ab Runde 10: nur noch 1 Dart zum Nachmachen, kein Bonus mehr – so endet jedes Spiel.
+• Wer keine Leben mehr hat, scheidet aus – der Letzte gewinnt.
+• Eingabe „Felder“: Innen / Außen / Double / Triple wählen. Bei „Scheibe“ und „Kamera“ erkennt die App innen/außen automatisch. Das Vorlage-Feld leuchtet auf der Scheibe.`,
   baseball: `9 Innings. Im Inning n zählt nur die Zahl n: Single = 1 Run, Double = 2, Triple = 3. Im 7. Inning zählt Bull doppelt. Die meisten Runs gewinnen.`,
 };
 

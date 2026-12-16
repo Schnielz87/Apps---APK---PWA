@@ -1,6 +1,6 @@
 // Darts Arena – Oberfläche (Single-Page-App ohne Framework).
 import { boardSvg, markDart, clearMarks, pointIn, throwAt, cpuThrow, CPU_LEVELS, label, value, dart, MISS } from './board.js';
-import { GAMES, gameById, IMPOSSIBLE } from './games.js';
+import { GAMES, gameById, IMPOSSIBLE, fieldName } from './games.js';
 import { allCallers, deviceVoices, say, stopCalls, demo, setCallerSettings, callerById, packKeys, packSave, packClearCalls, keyFromFilename, musicFileSave, musicFileDelete } from './caller.js';
 import { setMusicSettings, musicWanted, musicReload } from './music.js';
 import { log, logError, logText, clearLog, entries } from './log.js';
@@ -722,7 +722,7 @@ function viewPlay() {
     const cr = pn.cricket ? `<div class="cmarks">${[20, 19, 18, 17, 16, 15, 25].map((x) => `<span><em>${x === 25 ? 'B' : x}</em>${['', '／', '✕', 'Ⓧ'][Math.min(3, pn.cricket[x])]}</span>`).join('')}</div>` : '';
     return `<div class="pp ${i === g.cur && !g.s.over ? 'active' : ''} ${p.cpu ? 'cpu' : ''}" style="--c:${p.color}">
       <div class="pp-head">${avatar(p, 'sm')}<span class="pname">${esc(p.name)}</span>${pn.extra ? `<span class="pextra">${esc(pn.extra)}</span>` : ''}</div>
-      <div class="pmain">${esc(pn.main)}</div>
+      ${pn.hearts ? `<div class="hearts">${Array.from({ length: pn.hearts.max }, (_, k) => `<i class="${k < pn.hearts.n ? 'full' : 'empty'}${ui.heartBreak && ui.heartBreak.p === i && k === pn.hearts.n ? ' breaking' : ''}${ui.heartGain && ui.heartGain.p === i && k === pn.hearts.n - 1 ? ' gain' : ''}">${k < pn.hearts.n ? '❤️' : ui.heartBreak && ui.heartBreak.p === i && k === pn.hearts.n ? '💔' : '🤍'}</i>`).join('')}</div>` : `<div class="pmain">${esc(pn.main)}</div>`}
       <div class="psub">${esc(pn.sub)}</div>${cr}
       ${pn.progress != null ? `<div class="pbar"><i style="width:${pn.progress * 100}%"></i></div>` : ''}
       <div class="plast">${last ? (last.bust ? '<span class="bust">BUST</span>' : `Letzte: <b>${last.total}</b>${last.darts ? ' · ' + last.darts.map(label).join(' ') : ''}`) : '&nbsp;'}</div>
@@ -738,10 +738,11 @@ function viewPlay() {
   <div class="playbar"><button class="back" data-act="leave">‹</button><b>${G.meta.icon} ${esc(G.meta.name)}${g.cfg.start ? ' ' + g.cfg.start : ''}${ui.isOnline ? ` <span class="onl ${ui.onlineLost ? 'bad' : 'ok'}" title="Online">🌐 ${ui.onlineLost ? 'getrennt' : 'online'}</span>` : ''}</b>
     <div class="row"><button class="icon" data-act="mute" title="Caller">${S.caller === 'off' ? '🔇' : '🔊'}</button><button class="info-btn" data-act="rules" data-g="${G.meta.id}" title="Spielregeln">i</button></div></div>
   <div class="panels ${many ? 'many' : ''}">${panels}</div>
-  <div class="hint">${esc(hint) || '&nbsp;'}</div>
+  ${g.meta.id === 'copycat' && g.highlight() ? `<div class="copy-target"><div class="ct-board">${boardSvg({ numbers: false, highlight: g.highlight() })}</div><div><small>Nachmachen</small><b>${esc(fieldName(g.s.target, g.cfg.match))}</b><span>${esc(g.players[g.s.leader].name)} hat vorgelegt · Dart ${g.s.turn.length + 1}/${g.dartsNow}${g.showdown ? ' · ⚡ Showdown' : ''}</span></div></div>`
+    : `<div class="hint">${esc(hint) || '&nbsp;'}</div>`}
   <div class="turnrow"><div class="slots">${slots}</div><div class="tsum">${turn.length ? turnSum : ''}</div>
     <button class="btn small" data-act="undo" ${g.canUndo() ? '' : 'disabled'}>↶ Zurück</button></div>
-  ${isCpu ? `<div class="cpuzone"><div class="cpuboard">${boardSvg({ id: 'cpuBoard' })}</div><div class="cpulabel">${curPlayer().remote ? '🌐' : '🤖'} ${esc(curPlayer().name)} wirft …${curPlayer().remote && g.s.turn.length ? ` <b>${g.s.turn.map(label).join(' · ')}</b>` : ''}</div></div>` : inputArea(canKeypad)}`;
+  ${isCpu ? `<div class="cpuzone"><div class="cpuboard">${boardSvg({ id: 'cpuBoard', highlight: ui.game.highlight ? ui.game.highlight() : null })}</div><div class="cpulabel">${curPlayer().remote ? '🌐' : '🤖'} ${esc(curPlayer().name)} wirft …${curPlayer().remote && g.s.turn.length ? ` <b>${g.s.turn.map(label).join(' · ')}</b>` : ''}</div></div>` : inputArea(canKeypad)}`;
 }
 
 function inputArea(canKeypad) {
@@ -767,13 +768,13 @@ function inputArea(canKeypad) {
       <p class="muted small center">Falsch erkannt? „↶ Zurück“ und per „Felder“ eingeben. Daneben-Würfe mit „Miss“ eintragen.</p>`;
   }
   if (mode === 'board') {
-    return `${tabs}<div class="tapboard" id="tapBoard">${boardSvg({ id: 'inBoard' })}</div>
+    return `${tabs}<div class="tapboard" id="tapBoard">${boardSvg({ id: 'inBoard', highlight: ui.game.highlight ? ui.game.highlight() : null })}</div>
       <div class="row gap center"><button class="btn" data-act="dart" data-s="0" data-m="0">Miss</button><button class="btn" data-act="dart" data-s="25" data-m="1">25</button><button class="btn" data-act="dart" data-s="25" data-m="2">Bull</button></div>`;
   }
   const nums = [];
   for (let n = 1; n <= 20; n++) nums.push(`<button data-act="dart" data-s="${n}">${n}</button>`);
   return `${tabs}<div class="segpad m${ui.mult}">
-    <div class="mults"><button class="${ui.mult === 1 ? 'on' : ''}" data-act="mult" data-m="1">Single</button><button class="${ui.mult === 2 ? 'on' : ''} d" data-act="mult" data-m="2">Double</button><button class="${ui.mult === 3 ? 'on' : ''} t" data-act="mult" data-m="3">Triple</button></div>
+    <div class="mults${ui.game.meta.id === 'copycat' ? ' four' : ''}">${ui.game.meta.id === 'copycat' ? `<button class="${ui.mult === 4 ? 'on' : ''}" data-act="mult" data-m="4">Innen</button><button class="${ui.mult === 1 ? 'on' : ''}" data-act="mult" data-m="1">Außen</button>` : `<button class="${ui.mult === 1 ? 'on' : ''}" data-act="mult" data-m="1">Single</button>`}<button class="${ui.mult === 2 ? 'on' : ''} d" data-act="mult" data-m="2">Double</button><button class="${ui.mult === 3 ? 'on' : ''} t" data-act="mult" data-m="3">Triple</button></div>
     <div class="nums">${nums.join('')}<button data-act="dart" data-s="25" data-m="1" class="bull">25</button><button data-act="dart" data-s="25" data-m="2" class="bull">Bull</button><button data-act="dart" data-s="0" data-m="0" class="miss">Miss</button><button data-act="endturn" class="miss">⏭ Rest 0</button></div></div>`;
 }
 
@@ -888,6 +889,19 @@ function handleEvent(ev) {
     if (ev.require && S.callRest && !g.s.over) say({ require: ev.require.rest }, { name: g.players[ev.require.player].name });
     if (ui.cam && ui.input === 'camera' && !p.cpu && ev.darts && ev.darts.length) ui.cam.expectPull();
   } else if (ev.text) toast(esc(ev.text));
+  // Copycat: Vorlage, nachgemacht, Leben verloren
+  if (ev.newTarget) { sfx.levelUp(); buzz(30); bigFlash('🎯 VORLAGE!', 'ton'); }
+  if (g.s.showdownNow) { g.s.showdownNow = false; setTimeout(() => { sfx.fanfare(); bigFlash('⚡ SHOWDOWN', 'max'); toast('⚡ Showdown: ab jetzt nur noch 1 Dart zum Nachmachen, kein Bonus!', 'gold'); }, 900); }
+  if (ev.copyHit) { sfx.cheer(0.6); buzz(40); confetti(45); bigFlash('✓ KOPIERT!', 'win'); }
+  if (ev.bonus) { ui.heartGain = { p: ev.player ?? g.cur }; toast('⭐ Volltreffer – ein Leben zurück!', 'gold'); setTimeout(() => { ui.heartGain = null; }, 900); }
+  if (ev.lifeLost) {
+    const lp = ev.player ?? g.cur;
+    ui.heartBreak = { p: lp };
+    sfx.bust(); buzz(150);
+    bigFlash(ev.out ? '☠️ RAUS!' : '💔 −1 LEBEN', 'bust');
+    if (ev.out) toast(`☠️ ${esc(g.players[lp].name)} ist ausgeschieden`);
+    setTimeout(() => { ui.heartBreak = null; if (ui.view === 'play') render(); }, 1100);
+  }
   // Elimination: wirkt schon beim einzelnen Pfeil, nicht erst am Ende der Aufnahme
   if (ev.elim) { sfx.bust(); buzz(80); bigFlash('💥 ELIMINIERT!', 'bust'); if (ev.type !== 'turn') say(ev.call, {}); }
   persist();
@@ -1507,7 +1521,8 @@ function onClick(e) {
       const s = +el.dataset.s;
       const m = el.dataset.m != null ? +el.dataset.m : ui.mult;
       if (s === 25 && m === 3) { toast('Triple-Bull gibt es nicht', 'warn'); break; }
-      humanDart(s === 0 ? MISS : dart(s, m));
+      // Innen (4) / Außen (1) = Single mit Angabe, wo im Feld (für Copycat und die Wurfanalyse)
+      humanDart(s === 0 ? MISS : m === 4 ? { ...dart(s, 1), ring: 'in' } : m === 1 && s !== 25 ? { ...dart(s, 1), ring: 'out' } : dart(s, m));
       break;
     }
     case 'endturn': { const g = ui.game; if (curPlayer().cpu || curPlayer().remote) break; const n = 3 - g.s.turn.length; for (let i = 0; i < n && !g.s.over && !curPlayer().cpu; i++) { const ev = localThrow(MISS, pointIn(MISS)); if (ev && ev.type === 'turn') { handleEvent(ev); return; } } render(); break; }

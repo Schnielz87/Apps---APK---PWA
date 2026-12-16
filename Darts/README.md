@@ -16,7 +16,7 @@ Sprachausgabe und Selbst-Update).
 
 ## Funktionen
 
-- **13 Spielmodi** – Match: X01 (101–1001, Double/Master/Single-Out, Double-/Master-In, Legs & Sets), Cricket, Elimination
+- **14 Spielmodi** – Match: X01 (101–1001, Double/Master/Single-Out, Double-/Master-In, Legs & Sets), Cricket, Elimination, Copycat (Leben, Vorlage nachwerfen, Innen/Außen-Felder)
   (Standard, Cut-Throat, ohne Punkte), Shanghai, Halve-It, Killer, Baseball. Training: Around the Clock, Bob's 27,
   Checkout-Training, Scoring 99, Doppel-Training, 121-Checkout-Leiter.
 - **🌐 Online-Modus:** gegen Freunde per Raum-Code/Einladungslink oder „gegen alle“ (automatische Gegnersuche je Spielart).
